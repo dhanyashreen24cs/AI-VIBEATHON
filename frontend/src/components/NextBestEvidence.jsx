@@ -27,12 +27,6 @@ export default function NextBestEvidence({ investigation, onRefresh, onExecuteNe
   const [suppName, setSuppName] = useState('');
   const [isUploadingSupp, setIsUploadingSupp] = useState(false);
 
-  useEffect(() => {
-    if (inv?.id && recommendations.length > 0) {
-      runOptimization(budgetLimit, timeLimit, maxObs, maxParallel);
-    }
-  }, [inv?.id, recommendations.length]);
-
   const runOptimization = async (b, t, obs, par) => {
     if (!inv?.id) return;
     try {
@@ -42,6 +36,12 @@ export default function NextBestEvidence({ investigation, onRefresh, onExecuteNe
       console.error('Optimization failed:', err);
     }
   };
+
+  useEffect(() => {
+    if (inv?.id && recommendations.length > 0) {
+      runOptimization(budgetLimit, timeLimit, maxObs, maxParallel);
+    }
+  }, [inv?.id, recommendations.length]);
 
   const handleConstraintChange = (b, t, obs, par) => {
     setBudgetLimit(b);

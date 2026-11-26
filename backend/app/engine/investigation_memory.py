@@ -1,22 +1,20 @@
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
+
 import numpy as np
 import pandas as pd
 from scipy import stats
 from sqlalchemy.orm import Session
+
 from backend.app.core.config import settings
-from backend.app.engine.database import (
-    DatasetRecord,
-    HypothesisRecord,
-    HistoryRecord
-)
+from backend.app.engine.database import DatasetRecord, HistoryRecord, HypothesisRecord
+from backend.app.engine.evidence_scoring import compute_uncertainty_metrics, score_hypothesis_evidence
 from backend.app.engine.hypothesis_testing import (
     compute_cohens_d,
     compute_mean_difference_ci,
-    evaluate_bivariate_relationship
+    evaluate_bivariate_relationship,
 )
-from backend.app.engine.evidence_scoring import score_hypothesis_evidence, compute_uncertainty_metrics
 
 
 def record_history_event(
@@ -25,11 +23,11 @@ def record_history_event(
     event_type: str,
     title: str,
     description: str,
-    state_snapshot: dict[str, Any] = None
+    state_snapshot: dict[str, Any] = None,
 ) -> HistoryRecord:
     """Appends an immutable milestone to the Investigation History audit log."""
     step_num = db.query(HistoryRecord).filter(HistoryRecord.investigation_id == investigation_id).count() + 1
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     event = HistoryRecord(
         id=f"HIST_{investigation_id}_{step_num}_{int(now.timestamp())}",
@@ -39,7 +37,7 @@ def record_history_event(
         title=title,
         description=description,
         snapshot=json.dumps(state_snapshot or {}),
-        created_at=now
+        created_at=now,
     )
     db.add(event)
     db.commit()
@@ -52,7 +50,7 @@ def process_supplemental_evidence(
     investigation_id: str,
     new_dataset_record: DatasetRecord,
     new_df: pd.DataFrame,
-    is_simulated: bool = False
+    is_simulated: bool = False,
 ) -> dict[str, Any]:
     """
     Closed-Loop Discovery Engine:
@@ -78,14 +76,13 @@ def process_supplemental_evidence(
                     base_df[k] = base_df[k].astype(str).str.strip()
                     merged_df[k] = merged_df[k].astype(str).str.strip()
                 merged_df = pd.merge(base_df, merged_df, on=shared_keys, how="inner", suffixes=("", "_supp"))
-        except Exception:
+        except (pd.errors.ParserError, pd.errors.MergeError, ValueError, OSError):
             merged_df = new_df.copy()
 
     conclusions_changed = []
     rejected_hypotheses = []
     supported_hypotheses = []
 
-    cols = [c.lower() for c in new_df.columns]
     flow_col = next((c for c in new_df.columns if "flow" in c.lower()), None)
     press_col = next((c for c in new_df.columns if "pressure" in c.lower() or "valve" in c.lower()), None)
     target_col = next((c for c in merged_df.columns if "output" in c.lower() or "units" in c.lower()), None)
@@ -122,7 +119,7 @@ def process_supplemental_evidence(
                     "welch_t_stat": round(float(t_res.statistic), 4),
                     "welch_p_value": computed_p,
                     "cohens_d": computed_d,
-                    "ci_95": computed_ci
+                    "ci_95": computed_ci,
                 }
 
                 # Also test direct correlation with output_units if fused
@@ -149,7 +146,7 @@ def process_supplemental_evidence(
                     is_confounded=False,
                     missing_evidence_count=len(missing),
                     supporting_count=len(supporting),
-                    contradicting_count=len(contradicting)
+                    contradicting_count=len(contradicting),
                 )
 
                 h.strength_score = scored["score"]
@@ -159,23 +156,25 @@ def process_supplemental_evidence(
                 h.confidence_interval = json.dumps(computed_ci)
                 supported_hypotheses.append(h.title)
 
-                conclusions_changed.append({
-                    "hypothesis": h.title,
-                    "prior_status": old_status,
-                    "prior_strength": old_strength,
-                    "new_status": h.status,
-                    "new_strength": h.strength_score,
-                    "reason": (
-                        f"Computed Welch t-test on '{new_dataset_record.name}' proved severe coolant flow restriction "
-                        f"(p = {computed_p}, Cohen's d = {computed_d:.2f})."
-                    )
-                })
+                conclusions_changed.append(
+                    {
+                        "hypothesis": h.title,
+                        "prior_status": old_status,
+                        "prior_strength": old_strength,
+                        "new_status": h.status,
+                        "new_strength": h.strength_score,
+                        "reason": (
+                            f"Computed Welch t-test on '{new_dataset_record.name}' proved severe coolant flow restriction "
+                            f"(p = {computed_p}, Cohen's d = {computed_d:.2f})."
+                        ),
+                    }
+                )
 
         # -------------------------------------------------------------
         # Re-evaluate Workload Confounding using real partial check
         # -------------------------------------------------------------
         elif h.id.endswith("HYP_WORKLOAD_CONFOUNDING") and flow_col:
-            low_flow_mask = (new_df[flow_col] < 15.0)
+            low_flow_mask = new_df[flow_col] < 15.0
             if int(low_flow_mask.sum()) >= 3:
                 contradicting.append(
                     f"Refuted by '{new_dataset_record.name}': Coolant flow starvation (< 15 L/min) persists across "
@@ -188,20 +187,22 @@ def process_supplemental_evidence(
                     is_confounded=True,
                     missing_evidence_count=len(missing),
                     supporting_count=len(supporting),
-                    contradicting_count=len(contradicting)
+                    contradicting_count=len(contradicting),
                 )
                 h.strength_score = scored["score"]
                 h.status = "refuted"
                 rejected_hypotheses.append(h.title)
 
-                conclusions_changed.append({
-                    "hypothesis": h.title,
-                    "prior_status": old_status,
-                    "prior_strength": old_strength,
-                    "new_status": "refuted",
-                    "new_strength": h.strength_score,
-                    "reason": "Direct coolant telemetry established hardware flow obstruction independent of workload target."
-                })
+                conclusions_changed.append(
+                    {
+                        "hypothesis": h.title,
+                        "prior_status": old_status,
+                        "prior_strength": old_strength,
+                        "new_status": "refuted",
+                        "new_strength": h.strength_score,
+                        "reason": "Direct coolant telemetry established hardware flow obstruction independent of workload target.",
+                    }
+                )
 
         # -------------------------------------------------------------
         # Re-evaluate Power Volatility
@@ -218,7 +219,7 @@ def process_supplemental_evidence(
                 is_confounded=True,
                 missing_evidence_count=len(missing),
                 supporting_count=len(supporting),
-                contradicting_count=len(contradicting)
+                contradicting_count=len(contradicting),
             )
             h.strength_score = scored["score"]
             h.status = "refuted"
@@ -252,8 +253,8 @@ def process_supplemental_evidence(
             "proven_root_cause": supported_hypotheses,
             "rejected_hypotheses": rejected_hypotheses,
             "prior_uncertainty_pct": prior_uncertainty["uncertainty_pct"],
-            "remaining_uncertainty_pct": post_uncertainty["uncertainty_pct"]
-        }
+            "remaining_uncertainty_pct": post_uncertainty["uncertainty_pct"],
+        },
     )
 
     return {
@@ -265,5 +266,5 @@ def process_supplemental_evidence(
         "rejected_hypotheses": rejected_hypotheses,
         "prior_uncertainty_pct": prior_uncertainty["uncertainty_pct"],
         "remaining_uncertainty_pct": post_uncertainty["uncertainty_pct"],
-        "audit_summary": event_desc
+        "audit_summary": event_desc,
     }

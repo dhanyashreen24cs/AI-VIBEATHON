@@ -1,14 +1,16 @@
 import pytest
-from backend.app.engine.database import SessionLocal, Investigation
+
 from backend.app.api.endpoints import (
-    load_manufacturing_demo,
+    execute_demo_next_step,
     get_investigation,
     get_investigation_charts,
     get_platform_settings_status,
+    get_report,
+    load_manufacturing_demo,
     optimize_budget,
-    execute_demo_next_step,
-    get_report
 )
+from backend.app.engine.database import SessionLocal
+
 
 @pytest.fixture
 def db_session():
@@ -17,6 +19,7 @@ def db_session():
         yield db
     finally:
         db.close()
+
 
 def test_demo_manufacturing_endpoint_flow(db_session):
     # 1. Load manufacturing demo
@@ -40,12 +43,7 @@ def test_demo_manufacturing_endpoint_flow(db_session):
 
     # 3. Optimize budget
     opt_res = optimize_budget(
-        inv_id,
-        max_budget=6000.0,
-        max_days=8,
-        max_observations=500,
-        max_parallel_experiments=3,
-        db=db_session
+        inv_id, max_budget=6000.0, max_days=8, max_observations=500, max_parallel_experiments=3, db=db_session
     )
     assert opt_res["status"] == "success"
     opt_data = opt_res["optimization"]

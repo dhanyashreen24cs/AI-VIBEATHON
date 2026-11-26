@@ -1,29 +1,29 @@
 import io
 import zipfile
+
 import pytest
 from fastapi import HTTPException, UploadFile
 from starlette.datastructures import Headers
 
-from backend.app.core.auth import (
-    create_access_token,
-    decode_access_token,
-    enforce_investigation_access,
-    hash_password,
-    verify_password,
+from backend.app.api.endpoints import (
+    create_investigation,
+    delete_investigation,
+    get_investigation,
 )
-from backend.app.core.security import read_upload_streaming, validate_file_content
-from backend.app.engine.database import SessionLocal, User, init_db
 from backend.app.api.routes_auth import (
     LoginPayload,
     RegisterPayload,
     login_user,
     register_user,
 )
-from backend.app.api.endpoints import (
-    create_investigation,
-    delete_investigation,
-    get_investigation,
+from backend.app.core.auth import (
+    create_access_token,
+    decode_access_token,
+    hash_password,
+    verify_password,
 )
+from backend.app.core.security import read_upload_streaming, validate_file_content
+from backend.app.engine.database import SessionLocal, User, init_db
 
 init_db()
 
@@ -131,6 +131,8 @@ def test_streaming_upload_limit_and_zip_bomb_protection():
         zf.writestr("xl/sharedStrings.xml", b"A" * (1024 * 1024))  # 1 MB of 'A' compresses to ~1 KB (>100x ratio)
     bomb_bytes = buf.getvalue()
     with pytest.raises(HTTPException) as exc_bomb:
-        validate_file_content(bomb_bytes, "bomb.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        validate_file_content(
+            bomb_bytes, "bomb.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
     assert exc_bomb.value.status_code == 400
     assert "compression ratio" in exc_bomb.value.detail.lower()

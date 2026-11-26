@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { ONBOARDING_TRANSLATIONS } from './onboardingTranslations';
-import { INDIAN_TRANSLATIONS } from './indianTranslations';
+
+const INDIAN_LANGS = new Set(['ta', 'te', 'kn', 'ml', 'mr', 'bn', 'gu']);
 
 export const LANGUAGES = [
   { code: 'en', label: 'English', native: 'English' },
@@ -868,8 +869,7 @@ const TRANSLATIONS = {
     possible_explanations_evidence: '仮説と証拠',
     recommended_next_steps: '推奨される次のステップ',
     uncertainty_limitations: '不確実性と制約'
-  },
-  ...INDIAN_TRANSLATIONS
+  }
 };
 
 const I18nContext = createContext({
@@ -879,10 +879,11 @@ const I18nContext = createContext({
 });
 
 export function I18nProvider({ children }) {
+  const [indianDicts, setIndianDicts] = useState({});
   const [lang, setLangState] = useState(() => {
     try {
       const saved = localStorage.getItem('reverse_ai_lang');
-      return saved && TRANSLATIONS[saved] ? saved : 'en';
+      return saved && (TRANSLATIONS[saved] || INDIAN_LANGS.has(saved)) ? saved : 'en';
     } catch {
       return 'en';
     }
@@ -890,10 +891,15 @@ export function I18nProvider({ children }) {
 
   useEffect(() => {
     document.documentElement.lang = lang;
-  }, [lang]);
+    if (INDIAN_LANGS.has(lang) && !indianDicts[lang]) {
+      import('./indianTranslations.json')
+        .then((mod) => setIndianDicts(mod.default || mod))
+        .catch(() => {});
+    }
+  }, [lang, indianDicts]);
 
   const setLang = (code) => {
-    if (!TRANSLATIONS[code]) return;
+    if (!TRANSLATIONS[code] && !INDIAN_LANGS.has(code)) return;
     setLangState(code);
     try {
       localStorage.setItem('reverse_ai_lang', code);
@@ -905,6 +911,7 @@ export function I18nProvider({ children }) {
   const t = (key) => {
     return (
       (TRANSLATIONS[lang] && TRANSLATIONS[lang][key]) ||
+      (indianDicts[lang] && indianDicts[lang][key]) ||
       (ONBOARDING_TRANSLATIONS[lang] && ONBOARDING_TRANSLATIONS[lang][key]) ||
       TRANSLATIONS.en[key] ||
       ONBOARDING_TRANSLATIONS.en[key] ||

@@ -1,7 +1,10 @@
 from typing import Any
+
 import numpy as np
 import pandas as pd
+
 from backend.app.core.security import detect_pii, mask_pii
+
 
 def scan_dataframe_for_pii(df: pd.DataFrame, max_sample_rows: int = 200) -> dict[str, Any]:
     """Scans string/object columns in a DataFrame for PII (emails, phones, SSNs, credit cards)."""
@@ -18,11 +21,8 @@ def scan_dataframe_for_pii(df: pd.DataFrame, max_sample_rows: int = 200) -> dict
             pii_columns[col] = list(findings.keys())
             total_hits += sum(len(v) for v in findings.values())
 
-    return {
-        "pii_detected": len(pii_columns) > 0,
-        "pii_columns": pii_columns,
-        "total_pattern_hits": total_hits
-    }
+    return {"pii_detected": len(pii_columns) > 0, "pii_columns": pii_columns, "total_pattern_hits": total_hits}
+
 
 def mask_dataframe_pii(df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Detects and masks PII in object/string columns, returning a sanitized copy and report."""
@@ -33,10 +33,9 @@ def mask_dataframe_pii(df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, Any]]:
     masked_df = df.copy()
     for col in scan["pii_columns"].keys():
         if col in masked_df.columns:
-            masked_df[col] = masked_df[col].apply(
-                lambda v: mask_pii(str(v)) if pd.notna(v) else v
-            )
+            masked_df[col] = masked_df[col].apply(lambda v: mask_pii(str(v)) if pd.notna(v) else v)
     return masked_df, scan
+
 
 def compute_numeric_distribution_profile(df: pd.DataFrame) -> dict[str, dict[str, Any]]:
     """Computes distribution metrics (IQR, skewness, outlier counts) for numeric columns."""
@@ -66,9 +65,10 @@ def compute_numeric_distribution_profile(df: pd.DataFrame) -> dict[str, dict[str
             "iqr": round(iqr, 4),
             "skewness": round(skew_val, 4),
             "iqr_outlier_count": outliers,
-            "iqr_outlier_pct": round((outliers / max(1, len(s))) * 100, 2)
+            "iqr_outlier_pct": round((outliers / max(1, len(s))) * 100, 2),
         }
     return profiles
+
 
 def compute_high_correlations(df: pd.DataFrame, threshold: float = 0.7) -> list[dict[str, Any]]:
     """Identifies highly correlated numeric variable pairs (potential multicollinearity or confounders)."""
@@ -84,11 +84,13 @@ def compute_high_correlations(df: pd.DataFrame, threshold: float = 0.7) -> list[
             c1, c2 = valid_cols[i], valid_cols[j]
             val = corr_matrix.loc[c1, c2]
             if pd.notna(val) and abs(val) >= threshold:
-                pairs.append({
-                    "col_a": c1,
-                    "col_b": c2,
-                    "pearson_r": round(float(val), 4),
-                    "strength": "very_high" if abs(val) >= 0.85 else "high"
-                })
+                pairs.append(
+                    {
+                        "col_a": c1,
+                        "col_b": c2,
+                        "pearson_r": round(float(val), 4),
+                        "strength": "very_high" if abs(val) >= 0.85 else "high",
+                    }
+                )
     pairs.sort(key=lambda x: abs(x["pearson_r"]), reverse=True)
     return pairs

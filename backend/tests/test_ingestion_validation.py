@@ -1,20 +1,21 @@
 import io
 import json
+
 import openpyxl
 import pytest
 from fastapi import HTTPException, UploadFile
 from starlette.datastructures import Headers
 
+from backend.app.api.endpoints import (
+    create_investigation,
+    delete_dataset,
+    delete_investigation,
+    get_investigation,
+    upload_dataset,
+)
 from backend.app.core.config import settings
 from backend.app.core.security import validate_file_content
 from backend.app.engine.database import SessionLocal, init_db
-from backend.app.api.endpoints import (
-    create_investigation,
-    get_investigation,
-    delete_investigation,
-    upload_dataset,
-    delete_dataset,
-)
 
 init_db()
 
@@ -47,16 +48,18 @@ def _make_xlsx_bytes(rows: list[list]) -> bytes:
 
 
 def test_upload_valid_csv_and_quality_report(db_session):
-    created = create_investigation(title="CSV Quality Test", description="Step 4 test", budget_limit=5000.0, time_limit_days=7, db=db_session)
+    created = create_investigation(
+        title="CSV Quality Test", description="Step 4 test", budget_limit=5000.0, time_limit_days=7, db=db_session
+    )
     inv_id = created["investigation"]["id"]
     try:
         csv_content = (
-            "timestamp,machine_id,output_units,operator_email\n"
-            "2025-01-01 08:00:00,M-01,120,alice@example.com\n"
-            "2025-01-01 09:00:00,M-01,115,bob@example.com\n"
-            "2025-01-01 09:00:00,M-01,115,bob@example.com\n"
-            "2025-01-01 10:00:00,M-02,,carol@example.com\n"
-        ).encode("utf-8")
+            b"timestamp,machine_id,output_units,operator_email\n"
+            b"2025-01-01 08:00:00,M-01,120,alice@example.com\n"
+            b"2025-01-01 09:00:00,M-01,115,bob@example.com\n"
+            b"2025-01-01 09:00:00,M-01,115,bob@example.com\n"
+            b"2025-01-01 10:00:00,M-02,,carol@example.com\n"
+        )
 
         res = upload_dataset(
             inv_id=inv_id,
@@ -84,15 +87,19 @@ def test_upload_valid_csv_and_quality_report(db_session):
 
 
 def test_upload_valid_xlsx(db_session):
-    created = create_investigation(title="XLSX Upload Test", description="Step 4 test", budget_limit=5000.0, time_limit_days=7, db=db_session)
+    created = create_investigation(
+        title="XLSX Upload Test", description="Step 4 test", budget_limit=5000.0, time_limit_days=7, db=db_session
+    )
     inv_id = created["investigation"]["id"]
     try:
-        xlsx_bytes = _make_xlsx_bytes([
-            ["machine_id", "temperature_c", "output_units"],
-            ["M-01", 64.2, 102],
-            ["M-02", 68.5, 98],
-            ["M-03", 81.0, 62],
-        ])
+        xlsx_bytes = _make_xlsx_bytes(
+            [
+                ["machine_id", "temperature_c", "output_units"],
+                ["M-01", 64.2, 102],
+                ["M-02", 68.5, 98],
+                ["M-03", 81.0, 62],
+            ]
+        )
         res = upload_dataset(
             inv_id=inv_id,
             file=_make_upload(
@@ -112,13 +119,17 @@ def test_upload_valid_xlsx(db_session):
 
 
 def test_upload_valid_json_variants(db_session):
-    created = create_investigation(title="JSON Upload Test", description="Step 4 test", budget_limit=5000.0, time_limit_days=7, db=db_session)
+    created = create_investigation(
+        title="JSON Upload Test", description="Step 4 test", budget_limit=5000.0, time_limit_days=7, db=db_session
+    )
     inv_id = created["investigation"]["id"]
     try:
-        arr_bytes = json.dumps([
-            {"id": "A1", "metric": 10.5},
-            {"id": "A2", "metric": 20.1},
-        ]).encode("utf-8")
+        arr_bytes = json.dumps(
+            [
+                {"id": "A1", "metric": 10.5},
+                {"id": "A2", "metric": 20.1},
+            ]
+        ).encode("utf-8")
         res1 = upload_dataset(
             inv_id=inv_id,
             file=_make_upload("records.json", arr_bytes, "application/json"),
@@ -128,13 +139,15 @@ def test_upload_valid_json_variants(db_session):
         )
         assert res1["profile"]["row_count"] == 2
 
-        wrapped_bytes = json.dumps({
-            "data": [
-                {"id": "B1", "val": 100},
-                {"id": "B2", "val": 200},
-                {"id": "B3", "val": 300},
-            ]
-        }).encode("utf-8")
+        wrapped_bytes = json.dumps(
+            {
+                "data": [
+                    {"id": "B1", "val": 100},
+                    {"id": "B2", "val": 200},
+                    {"id": "B3", "val": 300},
+                ]
+            }
+        ).encode("utf-8")
         res2 = upload_dataset(
             inv_id=inv_id,
             file=_make_upload("wrapped.json", wrapped_bytes, "application/json"),
@@ -148,15 +161,13 @@ def test_upload_valid_json_variants(db_session):
 
 
 def test_upload_valid_structured_txt(db_session):
-    created = create_investigation(title="Structured TXT Test", description="Step 4 test", budget_limit=5000.0, time_limit_days=7, db=db_session)
+    created = create_investigation(
+        title="Structured TXT Test", description="Step 4 test", budget_limit=5000.0, time_limit_days=7, db=db_session
+    )
     inv_id = created["investigation"]["id"]
     try:
         # Tab-delimited TSV in .txt
-        tsv_bytes = (
-            "sensor_id\treading\tstatus\n"
-            "S-1\t42.1\tok\n"
-            "S-2\t88.9\twarn\n"
-        ).encode("utf-8")
+        tsv_bytes = b"sensor_id\treading\tstatus\nS-1\t42.1\tok\nS-2\t88.9\twarn\n"
         res1 = upload_dataset(
             inv_id=inv_id,
             file=_make_upload("sensors.txt", tsv_bytes, "text/plain"),
@@ -168,11 +179,7 @@ def test_upload_valid_structured_txt(db_session):
         assert res1["profile"]["column_count"] == 3
 
         # Pipe-delimited in .txt
-        pipe_bytes = (
-            "node|latency_ms|errors\n"
-            "N1|12|0\n"
-            "N2|45|3\n"
-        ).encode("utf-8")
+        pipe_bytes = b"node|latency_ms|errors\nN1|12|0\nN2|45|3\n"
         res2 = upload_dataset(
             inv_id=inv_id,
             file=_make_upload("latency.txt", pipe_bytes, "text/plain"),
@@ -183,10 +190,7 @@ def test_upload_valid_structured_txt(db_session):
         assert res2["profile"]["row_count"] == 2
 
         # JSON-lines in .txt
-        jsonl_bytes = (
-            '{"host": "h1", "cpu": 45}\n'
-            '{"host": "h2", "cpu": 92}\n'
-        ).encode("utf-8")
+        jsonl_bytes = b'{"host": "h1", "cpu": 45}\n{"host": "h2", "cpu": 92}\n'
         res3 = upload_dataset(
             inv_id=inv_id,
             file=_make_upload("metrics_jsonl.txt", jsonl_bytes, "text/plain"),
@@ -200,47 +204,93 @@ def test_upload_valid_structured_txt(db_session):
 
 
 def test_reject_invalid_corrupted_and_malicious_files(db_session):
-    created = create_investigation(title="Invalid Files Test", description="Step 4 test", budget_limit=5000.0, time_limit_days=7, db=db_session)
+    created = create_investigation(
+        title="Invalid Files Test", description="Step 4 test", budget_limit=5000.0, time_limit_days=7, db=db_session
+    )
     inv_id = created["investigation"]["id"]
     try:
         # 1. Empty file (0 bytes)
         with pytest.raises(HTTPException) as exc_empty:
-            upload_dataset(inv_id=inv_id, file=_make_upload("empty.csv", b"", "text/csv"), dataset_name=None, is_supplemental=False, db=db_session)
+            upload_dataset(
+                inv_id=inv_id,
+                file=_make_upload("empty.csv", b"", "text/csv"),
+                dataset_name=None,
+                is_supplemental=False,
+                db=db_session,
+            )
         assert exc_empty.value.status_code == 400
         assert "empty" in exc_empty.value.detail.lower()
 
         # 2. Whitespace-only CSV
         with pytest.raises(HTTPException) as exc_ws:
-            upload_dataset(inv_id=inv_id, file=_make_upload("blank.csv", b"   \n\t\n  ", "text/csv"), dataset_name=None, is_supplemental=False, db=db_session)
+            upload_dataset(
+                inv_id=inv_id,
+                file=_make_upload("blank.csv", b"   \n\t\n  ", "text/csv"),
+                dataset_name=None,
+                is_supplemental=False,
+                db=db_session,
+            )
         assert exc_ws.value.status_code == 400
 
         # 3. Corrupted XLSX (plain text renamed to .xlsx, fails ZIP magic bytes)
         with pytest.raises(HTTPException) as exc_xlsx:
-            upload_dataset(inv_id=inv_id, file=_make_upload("fake.xlsx", b"not a real excel zip file"), dataset_name=None, is_supplemental=False, db=db_session)
+            upload_dataset(
+                inv_id=inv_id,
+                file=_make_upload("fake.xlsx", b"not a real excel zip file"),
+                dataset_name=None,
+                is_supplemental=False,
+                db=db_session,
+            )
         assert exc_xlsx.value.status_code == 400
         assert "corrupted excel" in exc_xlsx.value.detail.lower() or "ooxml" in exc_xlsx.value.detail.lower()
 
         # 4. Windows PE executable (MZ header) disguised as .csv
         with pytest.raises(HTTPException) as exc_exe:
-            upload_dataset(inv_id=inv_id, file=_make_upload("payload.csv", b"MZ\x90\x00\x03\x00\x00\x00fake_pe", "text/csv"), dataset_name=None, is_supplemental=False, db=db_session)
+            upload_dataset(
+                inv_id=inv_id,
+                file=_make_upload("payload.csv", b"MZ\x90\x00\x03\x00\x00\x00fake_pe", "text/csv"),
+                dataset_name=None,
+                is_supplemental=False,
+                db=db_session,
+            )
         assert exc_exe.value.status_code == 400
         assert "executable" in exc_exe.value.detail.lower()
 
         # 5. Corrupted JSON
         with pytest.raises(HTTPException) as exc_json:
-            upload_dataset(inv_id=inv_id, file=_make_upload("broken.json", b'{"unclosed": [1, 2,', "application/json"), dataset_name=None, is_supplemental=False, db=db_session)
+            upload_dataset(
+                inv_id=inv_id,
+                file=_make_upload("broken.json", b'{"unclosed": [1, 2,', "application/json"),
+                dataset_name=None,
+                is_supplemental=False,
+                db=db_session,
+            )
         assert exc_json.value.status_code == 400
         assert "json" in exc_json.value.detail.lower()
 
         # 6. Unstructured prose .txt
         with pytest.raises(HTTPException) as exc_prose:
-            upload_dataset(inv_id=inv_id, file=_make_upload("notes.txt", b"This is just an unstructured paragraph with no columns at all.", "text/plain"), dataset_name=None, is_supplemental=False, db=db_session)
+            upload_dataset(
+                inv_id=inv_id,
+                file=_make_upload(
+                    "notes.txt", b"This is just an unstructured paragraph with no columns at all.", "text/plain"
+                ),
+                dataset_name=None,
+                is_supplemental=False,
+                db=db_session,
+            )
         assert exc_prose.value.status_code == 400
 
         # 7. Unsupported extensions (.exe, .xls, .pdf)
         for bad_name in ["malware.exe", "legacy.xls", "report.pdf"]:
             with pytest.raises(HTTPException) as exc_ext:
-                upload_dataset(inv_id=inv_id, file=_make_upload(bad_name, b"dummy content"), dataset_name=None, is_supplemental=False, db=db_session)
+                upload_dataset(
+                    inv_id=inv_id,
+                    file=_make_upload(bad_name, b"dummy content"),
+                    dataset_name=None,
+                    is_supplemental=False,
+                    db=db_session,
+                )
             assert exc_ext.value.status_code == 400
     finally:
         delete_investigation(inv_id, db=db_session)
@@ -254,7 +304,9 @@ def test_file_size_limit_enforced(monkeypatch):
 
 
 def test_delete_dataset_and_status_revert(db_session):
-    created = create_investigation(title="Delete Dataset Test", description="Step 4 test", budget_limit=5000.0, time_limit_days=7, db=db_session)
+    created = create_investigation(
+        title="Delete Dataset Test", description="Step 4 test", budget_limit=5000.0, time_limit_days=7, db=db_session
+    )
     inv_id = created["investigation"]["id"]
     try:
         inv_before = get_investigation(inv_id, db=db_session)["investigation"]

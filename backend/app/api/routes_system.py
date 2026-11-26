@@ -1,12 +1,16 @@
+import logging
 import os
+
 from fastapi import APIRouter, Depends
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
 from backend.app.engine.ai_provider import get_ai_provider_status
 from backend.app.engine.database import get_db
 
+logger = logging.getLogger("reverse_ai.system")
 router = APIRouter(tags=["system"])
 
 
@@ -17,7 +21,8 @@ def health_check(db: Session = Depends(get_db)):
     try:
         db.execute(text("SELECT 1"))
         db_ok = True
-    except Exception:
+    except SQLAlchemyError as exc:
+        logger.warning("Health check DB probe failed: %s", exc)
         db_ok = False
     storage_ok = settings.STORAGE_DIR.exists() and os.access(settings.STORAGE_DIR, os.W_OK)
     return {

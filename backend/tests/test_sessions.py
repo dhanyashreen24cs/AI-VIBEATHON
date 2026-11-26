@@ -1,17 +1,19 @@
 import pytest
 from fastapi import HTTPException
-from backend.app.engine.database import SessionLocal, Investigation, init_db
+
 from backend.app.api.endpoints import (
+    InvestigationUpdatePayload,
     create_investigation,
-    list_investigations,
-    get_investigation,
-    update_investigation,
     delete_investigation,
+    get_investigation,
+    list_investigations,
     run_full_investigation_analysis,
-    InvestigationUpdatePayload
+    update_investigation,
 )
+from backend.app.engine.database import Investigation, SessionLocal, init_db
 
 init_db()
+
 
 @pytest.fixture
 def db_session():
@@ -20,6 +22,7 @@ def db_session():
         yield db
     finally:
         db.close()
+
 
 def test_investigation_lifecycle_crud_and_state_transitions(db_session):
     # 1. Validation: short title rejected
@@ -33,7 +36,7 @@ def test_investigation_lifecycle_crud_and_state_transitions(db_session):
         description="Initial problem context",
         budget_limit=8000.0,
         time_limit_days=10,
-        db=db_session
+        db=db_session,
     )
     assert created["status"] == "success"
     assert isinstance(created["investigation"], dict)
@@ -62,14 +65,16 @@ def test_investigation_lifecycle_crud_and_state_transitions(db_session):
         updated = update_investigation(
             inv_id,
             InvestigationUpdatePayload(title="Renamed Session Test", description="Updated description text"),
-            db=db_session
+            db=db_session,
         )
         assert updated["investigation"]["id"] == inv_id
         assert updated["investigation"]["title"] == "Renamed Session Test"
         assert updated["investigation"]["description"] == "Updated description text"
 
         # 7. Search & Filter via list_investigations
-        search_res = list_investigations(search="Renamed Session", status="draft", sort_by="updated_at", sort_order="desc", db=db_session)
+        search_res = list_investigations(
+            search="Renamed Session", status="draft", sort_by="updated_at", sort_order="desc", db=db_session
+        )
         assert any(i["id"] == inv_id for i in search_res["investigations"])
 
         # 8. Archive & Restore
@@ -104,6 +109,7 @@ def test_investigation_lifecycle_crud_and_state_transitions(db_session):
         if leftover:
             db_session.delete(leftover)
             db_session.commit()
+
 
 def test_invalid_and_missing_investigation_ids(db_session):
     with pytest.raises(HTTPException) as exc_bad:

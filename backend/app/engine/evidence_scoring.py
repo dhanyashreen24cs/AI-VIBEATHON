@@ -1,5 +1,7 @@
 from typing import Any
+
 import numpy as np
+
 
 def score_hypothesis_evidence(
     p_val: float | None,
@@ -8,7 +10,7 @@ def score_hypothesis_evidence(
     is_confounded: bool = False,
     missing_evidence_count: int = 0,
     supporting_count: int = 0,
-    contradicting_count: int = 0
+    contradicting_count: int = 0,
 ) -> dict[str, Any]:
     """
     Transparent mathematical evidence scoring formula (0.05 to 0.98).
@@ -19,10 +21,7 @@ def score_hypothesis_evidence(
         return {
             "score": 0.20,
             "verdict": "INCONCLUSIVE",
-            "breakdown": {
-                "base": 0.20,
-                "reason": "Insufficient sample size or missing statistical test metric."
-            }
+            "breakdown": {"base": 0.20, "reason": "Insufficient sample size or missing statistical test metric."},
         }
 
     base = 0.45
@@ -54,8 +53,14 @@ def score_hypothesis_evidence(
     support_bonus = 0.03 * min(3, supporting_count)
 
     raw_score = (
-        base + p_contrib + effect_contrib + sample_contrib
-        + confound_penalty + missing_penalty + contradict_penalty + support_bonus
+        base
+        + p_contrib
+        + effect_contrib
+        + sample_contrib
+        + confound_penalty
+        + missing_penalty
+        + contradict_penalty
+        + support_bonus
     )
     final_score = float(np.round(np.clip(raw_score, 0.05, 0.98), 2))
 
@@ -81,9 +86,10 @@ def score_hypothesis_evidence(
             "confounding_penalty": confound_penalty,
             "missing_evidence_penalty": missing_penalty,
             "contradiction_penalty": contradict_penalty,
-            "support_bonus": support_bonus
-        }
+            "support_bonus": support_bonus,
+        },
     }
+
 
 def compute_uncertainty_metrics(strength_scores: list[float]) -> dict[str, float]:
     """
@@ -101,5 +107,5 @@ def compute_uncertainty_metrics(strength_scores: list[float]) -> dict[str, float
     return {
         "entropy_bits": round(entropy, 4),
         "max_entropy_bits": round(max_entropy, 4),
-        "uncertainty_pct": uncertainty_pct
+        "uncertainty_pct": uncertainty_pct,
     }

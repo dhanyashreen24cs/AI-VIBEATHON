@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint": "eslint src",
+    "format:check": "prettier --check src"
   },
   "dependencies": {
     "lucide-react": "^1.16.0",
@@ -16,14 +18,22 @@
     "recharts": "^3.11.1"
   },
   "devDependencies": {
+    "@eslint/js": "^9.20.0",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
+    "axe-core": "^4.14.1",
+    "eslint": "^9.20.0",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
     "jsdom": "^31.0.1",
     "postcss": "^8.4.49",
+    "prettier": "^3.10.1",
     "tailwindcss": "^3.4.17",
     "vite": "^6.0.7",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "vitest-axe": "^0.1.0"
   }
 }

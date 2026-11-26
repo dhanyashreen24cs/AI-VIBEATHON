@@ -1,23 +1,24 @@
 import io
 import sqlite3
+
 import numpy as np
 import pytest
 from fastapi import UploadFile
 from starlette.datastructures import Headers
 
-from backend.app.core.config import settings
-from backend.app.engine.database import SessionLocal, init_db
 from backend.app.api.endpoints import (
+    WhatIfPayload,
     create_investigation,
     delete_investigation,
-    upload_dataset,
-    run_full_investigation_analysis,
-    run_what_if_simulation,
-    ingest_supplemental_evidence,
     get_report,
     health_check,
-    WhatIfPayload,
+    ingest_supplemental_evidence,
+    run_full_investigation_analysis,
+    run_what_if_simulation,
+    upload_dataset,
 )
+from backend.app.core.config import settings
+from backend.app.engine.database import SessionLocal, init_db
 
 init_db()
 
@@ -60,7 +61,13 @@ def test_full_generic_e2e_reasoning_whatif_closed_loop_and_reports(db_session):
             rows.append(f"2025-02-01 {i % 24:02d}:00:00,{reg},{load:.1f},{resp:.2f},{conv:.2f}")
         csv_text = "\n".join(rows) + "\n"
 
-        up = upload_dataset(inv_id=inv_id, file=_csv_upload("web_metrics.csv", csv_text), dataset_name="Web Metrics", is_supplemental=False, db=db_session)
+        up = upload_dataset(
+            inv_id=inv_id,
+            file=_csv_upload("web_metrics.csv", csv_text),
+            dataset_name="Web Metrics",
+            is_supplemental=False,
+            db=db_session,
+        )
         assert up["status"] == "success"
 
         # Run full pipeline
@@ -134,4 +141,11 @@ def test_health_check_and_sqlite_backup_restore(db_session, tmp_path):
     tables = {r[0] for r in check_conn.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()}
     check_conn.close()
     assert integrity == "ok"
-    assert {"investigations", "datasets", "anomalies", "hypotheses", "recommendations", "investigation_history"} <= tables
+    assert {
+        "investigations",
+        "datasets",
+        "anomalies",
+        "hypotheses",
+        "recommendations",
+        "investigation_history",
+    } <= tables

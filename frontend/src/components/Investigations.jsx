@@ -72,6 +72,12 @@ export default function Investigations({
   const isDark = resolvedTheme === 'dark';
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchQuery), 200);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
   const [statusFilter, setStatusFilter] = useState('All');
   const [sortBy, setSortBy] = useState('updated_at'); // updated_at | created_at
   const [sortOrder, setSortOrder] = useState('desc'); // desc | asc
@@ -640,10 +646,10 @@ export default function Investigations({
   const filtered = investigations
     .filter((item) => {
       const matchesQuery =
-        !searchQuery.trim() ||
-        item.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.id?.toLowerCase().includes(searchQuery.toLowerCase());
+        !debouncedSearch.trim() ||
+        item.title?.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
+        item.description?.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
+        item.id?.toLowerCase().includes(debouncedSearch.toLowerCase());
       const statusLabel = mapInvestigationStatus(item);
       const matchesStatus = statusFilter === 'All' || statusLabel === statusFilter;
       return matchesQuery && matchesStatus;

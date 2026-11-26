@@ -1,17 +1,21 @@
 from typing import Any
-import pandas as pd
+
 import numpy as np
+import pandas as pd
 from scipy import stats
+
+from backend.app.engine.evidence_scoring import score_hypothesis_evidence
 from backend.app.engine.hypothesis_testing import (
     compute_cohens_d,
     compute_mean_difference_ci,
     evaluate_bivariate_relationship,
-    evaluate_controlled_regression
+    evaluate_controlled_regression,
 )
-from backend.app.engine.evidence_scoring import score_hypothesis_evidence
 
 
-def _quartile_group_stats(df: pd.DataFrame, predictor_col: str, target_col: str) -> tuple[float | None, list[float], float | None]:
+def _quartile_group_stats(
+    df: pd.DataFrame, predictor_col: str, target_col: str
+) -> tuple[float | None, list[float], float | None]:
     """Computes Cohen's d, 95% CI, and Welch t-test p-value comparing upper quartile vs lower 75% of predictor."""
     valid = df[[predictor_col, target_col]].dropna()
     if len(valid) < 10 or valid[predictor_col].nunique() < 2:
@@ -40,22 +44,31 @@ def generate_competing_explanations(fused_df: pd.DataFrame, anomaly_info: dict[s
         num_cols = list(fused_df.select_dtypes(include=[np.number]).columns)
         metric_col = num_cols[0] if num_cols else metric_col
 
-    n_total = len(fused_df)
-
     # Detect numeric domain columns
     num_cols_all = [c for c in fused_df.columns if pd.api.types.is_numeric_dtype(fused_df[c])]
     temp_col = next((c for c in num_cols_all if "temp" in c.lower()), None)
-    rpm_col = next((c for c in num_cols_all if any(k in c.lower() for k in ["rpm", "speed", "workload", "cycle_target"])), None)
-    maint_col = next((c for c in num_cols_all if any(k in c.lower() for k in ["days_since", "maint", "hours_run", "vibration"])), None)
-    energy_col = next((c for c in num_cols_all if any(k in c.lower() for k in ["power", "kwh", "energy", "voltage"])), None)
-    material_col = next((c for c in fused_df.columns if any(k in c.lower() for k in ["material", "supplier", "feedstock", "hardness"])), None)
+    rpm_col = next(
+        (c for c in num_cols_all if any(k in c.lower() for k in ["rpm", "speed", "workload", "cycle_target"])), None
+    )
+    maint_col = next(
+        (c for c in num_cols_all if any(k in c.lower() for k in ["days_since", "maint", "hours_run", "vibration"])),
+        None,
+    )
+    energy_col = next(
+        (c for c in num_cols_all if any(k in c.lower() for k in ["power", "kwh", "energy", "voltage"])), None
+    )
+    material_col = next(
+        (c for c in fused_df.columns if any(k in c.lower() for k in ["material", "supplier", "feedstock", "hardness"])),
+        None,
+    )
 
     has_manufacturing_schema = any([temp_col, rpm_col, maint_col, energy_col])
 
     if not has_manufacturing_schema and metric_col in fused_df.columns:
         # Generic data-driven competing explanations for ANY user-uploaded dataset
         num_predictors = [
-            c for c in fused_df.select_dtypes(include=[np.number]).columns
+            c
+            for c in fused_df.select_dtypes(include=[np.number]).columns
             if c != metric_col and fused_df[c].nunique(dropna=True) > 1
         ]
         for idx, pred in enumerate(num_predictors[:5]):
@@ -91,26 +104,32 @@ def generate_competing_explanations(fused_df: pd.DataFrame, anomaly_info: dict[s
                 is_confounded=is_conf,
                 missing_evidence_count=len(miss),
                 supporting_count=len(supp),
-                contradicting_count=len(contra)
+                contradicting_count=len(contra),
             )
-            hypotheses.append({
-                "id": f"HYP_VAR_{idx + 1}_{pred.upper()[:12]}",
-                "title": f"Driver Hypothesis: Variation in {pred.replace('_', ' ').title()}",
-                "description": f"Changes in '{pred}' may explain the observed shift in '{metric_col}'.",
-                "category": "data_driven",
-                "status": "refuted" if is_conf else ("supported" if scored["verdict"] == "STRONG_SUPPORT" else "active"),
-                "strength_score": scored["score"],
-                "verdict": scored["verdict"],
-                "score_breakdown": scored["breakdown"],
-                "supporting_evidence": supp,
-                "contradicting_evidence": contra,
-                "missing_evidence": miss,
-                "statistical_tests": {"bivariate": bivar, "controlled_regression": ctrl_res},
-                "effect_size": d_val,
-                "confidence_interval": ci_val,
-                "p_value": bivar["pearson_p"],
-                "limitations": ["Observational correlation alone cannot establish causal direction without intervention."]
-            })
+            hypotheses.append(
+                {
+                    "id": f"HYP_VAR_{idx + 1}_{pred.upper()[:12]}",
+                    "title": f"Driver Hypothesis: Variation in {pred.replace('_', ' ').title()}",
+                    "description": f"Changes in '{pred}' may explain the observed shift in '{metric_col}'.",
+                    "category": "data_driven",
+                    "status": "refuted"
+                    if is_conf
+                    else ("supported" if scored["verdict"] == "STRONG_SUPPORT" else "active"),
+                    "strength_score": scored["score"],
+                    "verdict": scored["verdict"],
+                    "score_breakdown": scored["breakdown"],
+                    "supporting_evidence": supp,
+                    "contradicting_evidence": contra,
+                    "missing_evidence": miss,
+                    "statistical_tests": {"bivariate": bivar, "controlled_regression": ctrl_res},
+                    "effect_size": d_val,
+                    "confidence_interval": ci_val,
+                    "p_value": bivar["pearson_p"],
+                    "limitations": [
+                        "Observational correlation alone cannot establish causal direction without intervention."
+                    ],
+                }
+            )
         hypotheses.sort(key=lambda x: x["strength_score"], reverse=True)
         return hypotheses
 
@@ -150,36 +169,45 @@ def generate_competing_explanations(fused_df: pd.DataFrame, anomaly_info: dict[s
             h1_missing.append(
                 f"{null_temps} production intervals lack temperature recordings (sensor offline or telemetry packet loss)."
             )
-        h1_missing.append("Targeted coolant flow rate (L/min) and internal valve differential pressure telemetry are unmeasured in initial logs.")
+        h1_missing.append(
+            "Targeted coolant flow rate (L/min) and internal valve differential pressure telemetry are unmeasured in initial logs."
+        )
     else:
         h1_missing.append("Direct machine operating temperature logs are missing from initial evidence.")
 
     h1_scored = score_hypothesis_evidence(
-        p_val=h1_p, effect_size=h1_d, sample_size=h1_n, is_confounded=False,
-        missing_evidence_count=len(h1_missing), supporting_count=len(h1_support), contradicting_count=len(h1_contradict)
+        p_val=h1_p,
+        effect_size=h1_d,
+        sample_size=h1_n,
+        is_confounded=False,
+        missing_evidence_count=len(h1_missing),
+        supporting_count=len(h1_support),
+        contradicting_count=len(h1_contradict),
     )
 
-    hypotheses.append({
-        "id": "HYP_THERMAL_STRESS",
-        "title": "Machine Thermal Stress and Auto-Throttling",
-        "description": "Operating temperatures exceed thermal safety thresholds during peak cycles, triggering automatic sub-cycle throttling or micro-stops.",
-        "category": "thermal",
-        "status": "supported" if h1_scored["verdict"] == "STRONG_SUPPORT" else "active",
-        "strength_score": h1_scored["score"],
-        "verdict": h1_scored["verdict"],
-        "score_breakdown": h1_scored["breakdown"],
-        "supporting_evidence": h1_support,
-        "contradicting_evidence": h1_contradict,
-        "missing_evidence": h1_missing,
-        "statistical_tests": h1_tests,
-        "effect_size": h1_d,
-        "confidence_interval": h1_ci,
-        "p_value": h1_p,
-        "limitations": [
-            "Cannot confirm whether overheating is primary root cause or a secondary symptom of mechanical friction.",
-            "Lack of coolant flow sensors leaves precise heat rejection failure mechanism unverified."
-        ]
-    })
+    hypotheses.append(
+        {
+            "id": "HYP_THERMAL_STRESS",
+            "title": "Machine Thermal Stress and Auto-Throttling",
+            "description": "Operating temperatures exceed thermal safety thresholds during peak cycles, triggering automatic sub-cycle throttling or micro-stops.",
+            "category": "thermal",
+            "status": "supported" if h1_scored["verdict"] == "STRONG_SUPPORT" else "active",
+            "strength_score": h1_scored["score"],
+            "verdict": h1_scored["verdict"],
+            "score_breakdown": h1_scored["breakdown"],
+            "supporting_evidence": h1_support,
+            "contradicting_evidence": h1_contradict,
+            "missing_evidence": h1_missing,
+            "statistical_tests": h1_tests,
+            "effect_size": h1_d,
+            "confidence_interval": h1_ci,
+            "p_value": h1_p,
+            "limitations": [
+                "Cannot confirm whether overheating is primary root cause or a secondary symptom of mechanical friction.",
+                "Lack of coolant flow sensors leaves precise heat rejection failure mechanism unverified.",
+            ],
+        }
+    )
 
     # -------------------------------------------------------------
     # HYPOTHESIS 2: Workload Demand / Confounding Operational Speed
@@ -220,37 +248,46 @@ def generate_competing_explanations(fused_df: pd.DataFrame, anomaly_info: dict[s
             h2_tests["rpm_controlled_for_temp"] = ctrl_rpm
             if ctrl_rpm.get("is_confounded_or_spurious"):
                 h2_confounded = True
-                h2_contradict.append(ctrl_rpm.get("interpretation", "RPM effect is partially confounded by thermal state."))
+                h2_contradict.append(
+                    ctrl_rpm.get("interpretation", "RPM effect is partially confounded by thermal state.")
+                )
 
         h2_missing.append("Controlled A/B speed-step intervention data holding thermal load constant is not present.")
     else:
         h2_missing.append("Detailed operational speed/workload parameter data is absent from initial logs.")
 
     h2_scored = score_hypothesis_evidence(
-        p_val=h2_p, effect_size=h2_d, sample_size=h2_n, is_confounded=h2_confounded,
-        missing_evidence_count=len(h2_missing), supporting_count=len(h2_support), contradicting_count=len(h2_contradict)
+        p_val=h2_p,
+        effect_size=h2_d,
+        sample_size=h2_n,
+        is_confounded=h2_confounded,
+        missing_evidence_count=len(h2_missing),
+        supporting_count=len(h2_support),
+        contradicting_count=len(h2_contradict),
     )
 
-    hypotheses.append({
-        "id": "HYP_WORKLOAD_CONFOUNDING",
-        "title": "Workload Over-Demand & High-Speed Strain",
-        "description": "Production targets were elevated beyond design envelope, inducing excessive mechanical strain and operator queueing delays.",
-        "category": "operational",
-        "status": "active",
-        "strength_score": h2_scored["score"],
-        "verdict": h2_scored["verdict"],
-        "score_breakdown": h2_scored["breakdown"],
-        "supporting_evidence": h2_support,
-        "contradicting_evidence": h2_contradict,
-        "missing_evidence": h2_missing,
-        "statistical_tests": h2_tests,
-        "effect_size": h2_d,
-        "confidence_interval": h2_ci,
-        "p_value": h2_p,
-        "limitations": [
-            "Observational RPM drop on throttled machines creates bidirectional ambiguity between speed target and thermal governor throttling."
-        ]
-    })
+    hypotheses.append(
+        {
+            "id": "HYP_WORKLOAD_CONFOUNDING",
+            "title": "Workload Over-Demand & High-Speed Strain",
+            "description": "Production targets were elevated beyond design envelope, inducing excessive mechanical strain and operator queueing delays.",
+            "category": "operational",
+            "status": "active",
+            "strength_score": h2_scored["score"],
+            "verdict": h2_scored["verdict"],
+            "score_breakdown": h2_scored["breakdown"],
+            "supporting_evidence": h2_support,
+            "contradicting_evidence": h2_contradict,
+            "missing_evidence": h2_missing,
+            "statistical_tests": h2_tests,
+            "effect_size": h2_d,
+            "confidence_interval": h2_ci,
+            "p_value": h2_p,
+            "limitations": [
+                "Observational RPM drop on throttled machines creates bidirectional ambiguity between speed target and thermal governor throttling."
+            ],
+        }
+    )
 
     # -------------------------------------------------------------
     # HYPOTHESIS 3: Delayed Maintenance & Mechanical Wear
@@ -281,30 +318,37 @@ def generate_competing_explanations(fused_df: pd.DataFrame, anomaly_info: dict[s
         h3_missing.append("Preventive maintenance schedule records were not joined into the primary time-series table.")
 
     h3_scored = score_hypothesis_evidence(
-        p_val=h3_p, effect_size=h3_d, sample_size=h3_n, is_confounded=False,
-        missing_evidence_count=len(h3_missing), supporting_count=len(h3_support), contradicting_count=len(h3_contradict)
+        p_val=h3_p,
+        effect_size=h3_d,
+        sample_size=h3_n,
+        is_confounded=False,
+        missing_evidence_count=len(h3_missing),
+        supporting_count=len(h3_support),
+        contradicting_count=len(h3_contradict),
     )
 
-    hypotheses.append({
-        "id": "HYP_MAINTENANCE_DELAY",
-        "title": "Deferred Preventative Maintenance and Mechanical Wear",
-        "description": "Exceeded maintenance service intervals led to bearing degradation, friction buildup, and subsequent micro-stoppages.",
-        "category": "maintenance",
-        "status": "refuted" if h3_contradict else "active",
-        "strength_score": h3_scored["score"],
-        "verdict": h3_scored["verdict"],
-        "score_breakdown": h3_scored["breakdown"],
-        "supporting_evidence": h3_support,
-        "contradicting_evidence": h3_contradict,
-        "missing_evidence": h3_missing,
-        "statistical_tests": h3_tests,
-        "effect_size": h3_d,
-        "confidence_interval": h3_ci,
-        "p_value": h3_p,
-        "limitations": [
-            "Maintenance logs only track scheduled service dates, not real-time physical bearing wear state."
-        ]
-    })
+    hypotheses.append(
+        {
+            "id": "HYP_MAINTENANCE_DELAY",
+            "title": "Deferred Preventative Maintenance and Mechanical Wear",
+            "description": "Exceeded maintenance service intervals led to bearing degradation, friction buildup, and subsequent micro-stoppages.",
+            "category": "maintenance",
+            "status": "refuted" if h3_contradict else "active",
+            "strength_score": h3_scored["score"],
+            "verdict": h3_scored["verdict"],
+            "score_breakdown": h3_scored["breakdown"],
+            "supporting_evidence": h3_support,
+            "contradicting_evidence": h3_contradict,
+            "missing_evidence": h3_missing,
+            "statistical_tests": h3_tests,
+            "effect_size": h3_d,
+            "confidence_interval": h3_ci,
+            "p_value": h3_p,
+            "limitations": [
+                "Maintenance logs only track scheduled service dates, not real-time physical bearing wear state."
+            ],
+        }
+    )
 
     # -------------------------------------------------------------
     # HYPOTHESIS 4: Energy Grid Fluctuation (Misleading Correlation)
@@ -333,7 +377,9 @@ def generate_competing_explanations(fused_df: pd.DataFrame, anomaly_info: dict[s
             h4_tests["controlled_for_temperature"] = ctrl_energy
             if ctrl_energy.get("is_confounded_or_spurious"):
                 h4_confounded = True
-                h4_contradict.append(ctrl_energy.get("interpretation", "Energy association attenuates when controlling for temperature."))
+                h4_contradict.append(
+                    ctrl_energy.get("interpretation", "Energy association attenuates when controlling for temperature.")
+                )
             else:
                 h4_confounded = True  # Reverse causality / downstream symptom
         h4_missing.append("High-frequency busbar voltage transient waveform captures are absent.")
@@ -341,30 +387,37 @@ def generate_competing_explanations(fused_df: pd.DataFrame, anomaly_info: dict[s
         h4_missing.append("Facility sub-metering power quality waveforms are not present in fused dataset.")
 
     h4_scored = score_hypothesis_evidence(
-        p_val=h4_p, effect_size=h4_d, sample_size=h4_n, is_confounded=h4_confounded,
-        missing_evidence_count=len(h4_missing), supporting_count=len(h4_support), contradicting_count=len(h4_contradict)
+        p_val=h4_p,
+        effect_size=h4_d,
+        sample_size=h4_n,
+        is_confounded=h4_confounded,
+        missing_evidence_count=len(h4_missing),
+        supporting_count=len(h4_support),
+        contradicting_count=len(h4_contradict),
     )
 
-    hypotheses.append({
-        "id": "HYP_POWER_VOLATILITY",
-        "title": "Substation Energy Spikes and Supply Voltage Sag",
-        "description": "Grid voltage instability or erratic energy draw caused machine safety trips, halting output.",
-        "category": "electrical",
-        "status": "refuted" if h4_confounded else "active",
-        "strength_score": h4_scored["score"],
-        "verdict": h4_scored["verdict"],
-        "score_breakdown": h4_scored["breakdown"],
-        "supporting_evidence": h4_support,
-        "contradicting_evidence": h4_contradict,
-        "missing_evidence": h4_missing,
-        "statistical_tests": h4_tests,
-        "effect_size": h4_d,
-        "confidence_interval": h4_ci,
-        "p_value": h4_p,
-        "limitations": [
-            "Cannot establish electrical causal precedence without millisecond transient voltage logs."
-        ]
-    })
+    hypotheses.append(
+        {
+            "id": "HYP_POWER_VOLATILITY",
+            "title": "Substation Energy Spikes and Supply Voltage Sag",
+            "description": "Grid voltage instability or erratic energy draw caused machine safety trips, halting output.",
+            "category": "electrical",
+            "status": "refuted" if h4_confounded else "active",
+            "strength_score": h4_scored["score"],
+            "verdict": h4_scored["verdict"],
+            "score_breakdown": h4_scored["breakdown"],
+            "supporting_evidence": h4_support,
+            "contradicting_evidence": h4_contradict,
+            "missing_evidence": h4_missing,
+            "statistical_tests": h4_tests,
+            "effect_size": h4_d,
+            "confidence_interval": h4_ci,
+            "p_value": h4_p,
+            "limitations": [
+                "Cannot establish electrical causal precedence without millisecond transient voltage logs."
+            ],
+        }
+    )
 
     # -------------------------------------------------------------
     # HYPOTHESIS 5: Raw Material Feedstock Variation
@@ -374,47 +427,66 @@ def generate_competing_explanations(fused_df: pd.DataFrame, anomaly_info: dict[s
     h5_p, h5_d, h5_ci, h5_n = None, None, [], 0
 
     if material_col and metric_col in fused_df.columns:
-        groups = [g[metric_col].dropna().values for _, g in fused_df.groupby(material_col) if len(g[metric_col].dropna()) >= 2]
+        groups = [
+            g[metric_col].dropna().values for _, g in fused_df.groupby(material_col) if len(g[metric_col].dropna()) >= 2
+        ]
         if len(groups) >= 2 and len(groups) <= 50:
             f_stat, f_p = stats.f_oneway(*groups)
             if not np.isnan(f_p):
                 h5_p = float(np.round(f_p, 6))
                 h5_n = sum(len(g) for g in groups)
-                h5_tests["anova_material"] = {"f_stat": float(np.round(f_stat, 4)), "p_value": h5_p, "groups": len(groups)}
+                h5_tests["anova_material"] = {
+                    "f_stat": float(np.round(f_stat, 4)),
+                    "p_value": h5_p,
+                    "groups": len(groups),
+                }
                 if f_p < 0.05:
-                    h5_support.append(f"Significant output variance across '{material_col}' groups (ANOVA F = {f_stat:.2f}, p = {h5_p}).")
+                    h5_support.append(
+                        f"Significant output variance across '{material_col}' groups (ANOVA F = {f_stat:.2f}, p = {h5_p})."
+                    )
                 else:
-                    h5_contradict.append(f"No statistically significant output difference across '{material_col}' groups (ANOVA F = {f_stat:.2f}, p = {h5_p}).")
+                    h5_contradict.append(
+                        f"No statistically significant output difference across '{material_col}' groups (ANOVA F = {f_stat:.2f}, p = {h5_p})."
+                    )
         else:
-            h5_missing.append(f"Column '{material_col}' is high-cardinality (unique per batch) without material grade/supplier attributes.")
+            h5_missing.append(
+                f"Column '{material_col}' is high-cardinality (unique per batch) without material grade/supplier attributes."
+            )
     else:
-        h5_missing.append("Raw material metallurgical certificate of analysis (COA) and batch hardness ratings are missing.")
+        h5_missing.append(
+            "Raw material metallurgical certificate of analysis (COA) and batch hardness ratings are missing."
+        )
 
     h5_scored = score_hypothesis_evidence(
-        p_val=h5_p, effect_size=h5_d, sample_size=h5_n, is_confounded=False,
-        missing_evidence_count=len(h5_missing), supporting_count=len(h5_support), contradicting_count=len(h5_contradict)
+        p_val=h5_p,
+        effect_size=h5_d,
+        sample_size=h5_n,
+        is_confounded=False,
+        missing_evidence_count=len(h5_missing),
+        supporting_count=len(h5_support),
+        contradicting_count=len(h5_contradict),
     )
 
-    hypotheses.append({
-        "id": "HYP_MATERIAL_VARIATION",
-        "title": "Raw Material Batch Hardness and Feedstock Inconsistency",
-        "description": "Incoming raw material metallurgical hardness varied across lots, causing tool chatter and machine safety trips.",
-        "category": "raw_material",
-        "status": "refuted" if h5_contradict else "active",
-        "strength_score": h5_scored["score"],
-        "verdict": h5_scored["verdict"],
-        "score_breakdown": h5_scored["breakdown"],
-        "supporting_evidence": h5_support,
-        "contradicting_evidence": h5_contradict,
-        "missing_evidence": h5_missing,
-        "statistical_tests": h5_tests,
-        "effect_size": h5_d,
-        "confidence_interval": h5_ci,
-        "p_value": h5_p,
-        "limitations": [
-            "Lot-level material traceability is not linked to metallurgical hardness metrics."
-        ]
-    })
+    hypotheses.append(
+        {
+            "id": "HYP_MATERIAL_VARIATION",
+            "title": "Raw Material Batch Hardness and Feedstock Inconsistency",
+            "description": "Incoming raw material metallurgical hardness varied across lots, causing tool chatter and machine safety trips.",
+            "category": "raw_material",
+            "status": "refuted" if h5_contradict else "active",
+            "strength_score": h5_scored["score"],
+            "verdict": h5_scored["verdict"],
+            "score_breakdown": h5_scored["breakdown"],
+            "supporting_evidence": h5_support,
+            "contradicting_evidence": h5_contradict,
+            "missing_evidence": h5_missing,
+            "statistical_tests": h5_tests,
+            "effect_size": h5_d,
+            "confidence_interval": h5_ci,
+            "p_value": h5_p,
+            "limitations": ["Lot-level material traceability is not linked to metallurgical hardness metrics."],
+        }
+    )
 
     hypotheses.sort(key=lambda x: x["strength_score"], reverse=True)
     return _enrich_explanations_metadata(hypotheses, fused_df, metric_col)
@@ -442,14 +514,18 @@ def _categorize_missing_evidence(missing_items: list[str], unused_numeric_cols: 
             cat = "requires_additional_collection"
         gaps.append({"category": cat, "detail": item})
     if unused_numeric_cols:
-        gaps.append({
-            "category": "exists_not_analysed",
-            "detail": f"Additional uploaded column(s) available for analysis: {', '.join(unused_numeric_cols[:4])}."
-        })
+        gaps.append(
+            {
+                "category": "exists_not_analysed",
+                "detail": f"Additional uploaded column(s) available for analysis: {', '.join(unused_numeric_cols[:4])}.",
+            }
+        )
     return gaps
 
 
-def _enrich_explanations_metadata(hypotheses: list[dict[str, Any]], df: pd.DataFrame, metric_col: str) -> list[dict[str, Any]]:
+def _enrich_explanations_metadata(
+    hypotheses: list[dict[str, Any]], df: pd.DataFrame, metric_col: str
+) -> list[dict[str, Any]]:
     num_cols = [c for c in df.select_dtypes(include=[np.number]).columns if c != metric_col]
     for h in hypotheses:
         score = float(h.get("strength_score", 0.0))
@@ -468,10 +544,7 @@ def _enrich_explanations_metadata(hypotheses: list[dict[str, Any]], df: pd.DataF
 
 
 def simulate_what_if_scenario(
-    df: pd.DataFrame,
-    target_col: str,
-    predictor_col: str,
-    delta_pct: float
+    df: pd.DataFrame, target_col: str, predictor_col: str, delta_pct: float
 ) -> dict[str, Any]:
     """
     Explores a hypothetical scenario using OLS linear regression fitted on actual data.
@@ -484,7 +557,9 @@ def simulate_what_if_scenario(
 
     valid = df[[predictor_col, target_col]].dropna()
     if len(valid) < 10:
-        raise ValueError(f"Insufficient complete observations (n={len(valid)}; minimum 10 required) for What-If simulation.")
+        raise ValueError(
+            f"Insufficient complete observations (n={len(valid)}; minimum 10 required) for What-If simulation."
+        )
     if valid[predictor_col].std() == 0 or valid[target_col].std() == 0:
         raise ValueError("Constant column cannot be used in What-If linear projection.")
 
@@ -510,7 +585,7 @@ def simulate_what_if_scenario(
         "projected_target_delta_pct": round(float(projected_delta_pct), 2),
         "model_metrics": {
             "slope": round(float(res.slope), 5),
-            "r_squared": round(float(res.rvalue ** 2), 4),
+            "r_squared": round(float(res.rvalue**2), 4),
             "p_value": round(float(res.pvalue), 6),
             "sample_size": len(valid),
         },

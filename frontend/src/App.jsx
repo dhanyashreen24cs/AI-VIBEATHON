@@ -1,17 +1,17 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
-import Overview from './components/Overview';
-import Investigations from './components/Investigations';
-import DataSources from './components/DataSources';
-import Reports from './components/Reports';
-import Settings from './components/Settings';
-import Help from './components/Help';
-import NewInvestigationModal from './components/NewInvestigationModal';
-import OnboardingWizard from './components/OnboardingWizard';
-import IntroVideo from './components/IntroVideo';
-import AuthModal from './components/AuthModal';
-import InspectReportModal from './components/InspectReportModal';
+const Overview = lazy(() => import('./components/Overview'));
+const Investigations = lazy(() => import('./components/Investigations'));
+const DataSources = lazy(() => import('./components/DataSources'));
+const Reports = lazy(() => import('./components/Reports'));
+const Settings = lazy(() => import('./components/Settings'));
+const Help = lazy(() => import('./components/Help'));
+const NewInvestigationModal = lazy(() => import('./components/NewInvestigationModal'));
+const OnboardingWizard = lazy(() => import('./components/OnboardingWizard'));
+const IntroVideo = lazy(() => import('./components/IntroVideo'));
+const AuthModal = lazy(() => import('./components/AuthModal'));
+const InspectReportModal = lazy(() => import('./components/InspectReportModal'));
 import {
   fetchInvestigations,
   fetchInvestigation,
@@ -267,16 +267,22 @@ export default function App() {
   };
 
   if (showIntro) {
-    return <IntroVideo onComplete={() => setShowIntro(false)} />;
+    return (
+      <Suspense fallback={<div className="fixed inset-0 bg-black" />}>
+        <IntroVideo onComplete={() => setShowIntro(false)} />
+      </Suspense>
+    );
   }
 
   if (showOnboarding) {
     return (
-      <OnboardingWizard
-        onComplete={handleOnboardingComplete}
-        onSkip={markOnboardingComplete}
-        onRunDemo={handleOnboardingDemo}
-      />
+      <Suspense fallback={<div className="p-8 text-center text-xs text-slate-500">Loading...</div>}>
+        <OnboardingWizard
+          onComplete={handleOnboardingComplete}
+          onSkip={markOnboardingComplete}
+          onRunDemo={handleOnboardingDemo}
+        />
+      </Suspense>
     );
   }
 
@@ -314,6 +320,7 @@ export default function App() {
         />
 
         <main id="main-content" className="flex-1 px-4 sm:px-8 py-6 sm:py-8 overflow-x-hidden">
+          <Suspense fallback={<div className="p-8 text-center text-xs text-slate-500">Loading workspace...</div>}>
           {backendOffline && (
             <div className="max-w-6xl mx-auto mb-5 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -428,6 +435,7 @@ export default function App() {
               isLoading={isLoading}
             />
           )}
+          </Suspense>
         </main>
       </div>
 
@@ -445,37 +453,39 @@ export default function App() {
         )}
       </div>
 
-      {/* Auth Modal */}
-      <AuthModal
-        isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
-        onAuthenticated={async (user) => {
-          setCurrentUser(user);
-          await loadInvestigationsList();
-          showToast(`Signed in as ${user.name}.`);
-        }}
-      />
-
-      {/* New Investigation Modal */}
-      <NewInvestigationModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onCreated={async (id) => {
-          await loadInvestigationsList(id);
-          await loadInvestigationDetails(id);
-          handleOpenInvestigation(id, 'summary');
-          showToast('New investigation session created.');
-        }}
-      />
-
-      {/* Inspect Report Modal */}
-      {inspectModal && (
-        <InspectReportModal
-          investigationId={inspectModal.id}
-          investigationTitle={inspectModal.title}
-          onClose={() => setInspectModal(null)}
+      <Suspense fallback={null}>
+        {/* Auth Modal */}
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          onClose={() => setIsAuthModalOpen(false)}
+          onAuthenticated={async (user) => {
+            setCurrentUser(user);
+            await loadInvestigationsList();
+            showToast(`Signed in as ${user.name}.`);
+          }}
         />
-      )}
+
+        {/* New Investigation Modal */}
+        <NewInvestigationModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          onCreated={async (id) => {
+            await loadInvestigationsList(id);
+            await loadInvestigationDetails(id);
+            handleOpenInvestigation(id, 'summary');
+            showToast('New investigation session created.');
+          }}
+        />
+
+        {/* Inspect Report Modal */}
+        {inspectModal && (
+          <InspectReportModal
+            investigationId={inspectModal.id}
+            investigationTitle={inspectModal.title}
+            onClose={() => setInspectModal(null)}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

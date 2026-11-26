@@ -16,35 +16,7 @@ export default function IntroVideo({ onComplete }) {
   };
 
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    video.defaultMuted = true;
-    video.muted = true;
-
-    const tryPlay = () => {
-      const playPromise = video.play();
-      if (playPromise !== undefined) {
-        playPromise
-          .then(() => {
-            setNeedsManualPlay(false);
-          })
-          .catch(() => {
-            setNeedsManualPlay(true);
-          });
-      }
-    };
-
-    if (video.readyState >= 2) {
-      tryPlay();
-    } else {
-      video.addEventListener('canplay', tryPlay, { once: true });
-      tryPlay();
-    }
-
-    return () => {
-      video.removeEventListener('canplay', tryPlay);
-    };
+    setNeedsManualPlay(true);
   }, []);
 
   const handleManualPlay = () => {
@@ -73,10 +45,10 @@ export default function IntroVideo({ onComplete }) {
     >
       <video
         ref={videoRef}
-        autoPlay
         muted
         playsInline
-        preload="auto"
+        controls
+        preload="none"
         onEnded={handleFinish}
         className="w-full h-full object-contain"
       >

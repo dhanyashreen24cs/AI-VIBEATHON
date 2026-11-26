@@ -12,13 +12,17 @@ export function getAuthToken() {
 export function setAuthToken(token) {
   try {
     if (token) localStorage.setItem(TOKEN_KEY, token);
-  } catch {}
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function clearAuthToken() {
   try {
     localStorage.removeItem(TOKEN_KEY);
-  } catch {}
+  } catch {
+    // ignore storage errors
+  }
 }
 
 function authHeaders(extra = {}) {
